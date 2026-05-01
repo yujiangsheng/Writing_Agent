@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "russell"
+version = "0.4.0"
+description = "Russell — a self-evolving local-LLM writing agent with paper + library reading."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [{ name = "Russell Writing Agent contributors" }]
+keywords = ["llm", "agent", "writing", "ollama", "qwen", "react",
+            "duckduckgo", "arxiv", "rag", "self-improvement"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+dependencies = [
+    "requests>=2.31",
+    "duckduckgo-search>=6.1",
+    "trafilatura>=1.9",
+    "arxiv>=2.1",
+    "rich>=13.7",
+    "flask>=3.0",
+]
+
+[project.optional-dependencies]
+dev    = ["pytest>=8.0", "ruff>=0.4"]
+papers = ["pypdf>=4.0", "pymupdf>=1.24"]   # read_pdf / read_pdf_visual
+all    = ["pypdf>=4.0", "pymupdf>=1.24"]
+
+[project.scripts]
+russell = "russell.cli:main"
+russell-web = "russell.web:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["russell*"]
+
+[tool.setuptools.package-data]
+russell = ["static/*", "../prompt.md"]

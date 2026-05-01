@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Russell · Writing Agent</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161922;
+    --panel-2: #1d212c;
+    --border: #2a2f3d;
+    --fg: #e8eaf0;
+    --muted: #9aa3b2;
+    --accent: #7aa2ff;
+    --accent-2: #5fd6a4;
+    --danger: #ff6b6b;
+    --warning: #ffb454;
+    --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--fg);
+    display: grid; grid-template-rows: auto 1fr;
+  }
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #181c27 0%, #11141c 100%);
+  }
+  header h1 {
+    font-size: 17px; margin: 0; font-weight: 600; letter-spacing: 0.3px;
+  }
+  header .tag {
+    color: var(--muted); font-size: 12px; padding: 2px 8px;
+    border: 1px solid var(--border); border-radius: 999px;
+  }
+  header .grow { flex: 1; }
+  button {
+    font: inherit; cursor: pointer;
+    background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 14px; transition: all 120ms ease;
+  }
+  button:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
+  button[disabled] { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #0f1115; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover:not([disabled]) { background: #94b6ff; color: #0f1115; }
+  button.warn { color: var(--warning); }
+  button.danger { color: var(--danger); border-color: #4a2230; }
+  button.danger:hover:not([disabled]) { background: var(--danger); color: #1a0a0e; border-color: var(--danger); }
+
+  main {
+    display: grid; grid-template-columns: 380px 1fr; min-height: 0;
+  }
+  #side {
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  #side .section { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  #side label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.3px; }
+  #side input, #side textarea, #side select {
+    width: 100%; background: var(--panel-2); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font: inherit;
+    appearance: none;
+  }
+  #side select { cursor: pointer; }
+  #side textarea { min-height: 110px; resize: vertical; font-family: inherit; }
+  #side .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #side .actions { display: flex; gap: 10px; padding: 14px 18px; }
+  #status { padding: 10px 18px; font-size: 12px; color: var(--muted); }
+  #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                 background: var(--muted); margin-right: 6px; vertical-align: middle; }
+  #status.running .dot { background: var(--warning); animation: pulse 1.2s infinite; }
+  #status.done    .dot { background: var(--accent-2); }
+  #status.error   .dot { background: var(--danger); }
+  #status.cancelled .dot { background: var(--muted); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+
+  #right {
+    display: grid; grid-template-rows: 1fr 1fr; min-height: 0;
+  }
+  .pane {
+    display: flex; flex-direction: column; min-height: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .pane:last-child { border-bottom: none; }
+  .pane-head {
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; font-size: 12px; color: var(--muted);
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .pane-head .grow { flex: 1; }
+  .pane-body { flex: 1; overflow: auto; padding: 14px 18px; }
+
+  #log { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
+  .step { margin-bottom: 14px; padding: 10px 12px;
+          border: 1px solid var(--border); border-radius: 8px; background: #131722; }
+  .step .head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .step .step-no { color: var(--muted); }
+  .step .action  { color: var(--accent); font-weight: 600; }
+  .step .thought { color: #c8d0e0; margin-bottom: 6px; white-space: pre-wrap; }
+  .step .args, .step .obs { color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+  .step .obs { color: #b0d8c2; margin-top: 6px; }
+  .log-line { color: var(--muted); padding: 4px 0; }
+  .log-line.error { color: var(--danger); }
+
+  #article {
+    background: #0c0f16; padding: 24px 32px; line-height: 1.7;
+    font-size: 14.5px;
+  }
+  #article h1, #article h2, #article h3 { color: #f3f4f8; }
+  #article h1 { font-size: 22px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  #article h2 { font-size: 18px; margin-top: 28px; }
+  #article h3 { font-size: 15px; }
+  #article pre { background: #161a24; padding: 12px 14px; border-radius: 6px; overflow: auto; }
+  #article code { font-family: var(--mono); font-size: 12.5px; }
+  #article blockquote { border-left: 3px solid var(--accent); margin: 12px 0;
+                        padding: 6px 14px; color: #cfd5e3; background: #131826; }
+  #article a { color: var(--accent); }
+  #article table { border-collapse: collapse; }
+  #article th, #article td { border: 1px solid var(--border); padding: 6px 10px; }
+
+  .hint { color: var(--muted); font-size: 12px; padding: 16px; text-align: center; }
+
+  /* evolution toggles */
+  .toggles { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  #side .toggle input[type=checkbox] {
+    -webkit-appearance: auto; appearance: auto;
+    width: 16px; height: 16px; flex: 0 0 16px;
+    margin: 0; padding: 0; border: 0; background: transparent;
+    cursor: pointer; accent-color: var(--accent);
+  }
+  .toggle .desc { color: var(--muted); font-size: 11px; }
+  .toggle.evolve { color: var(--accent-2); font-weight: 600; }
+
+  /* modal (lessons / critique) */
+  .modal-back {
+    position: fixed; inset: 0; background: rgba(8, 10, 16, 0.75);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-back.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    width: min(720px, 92vw); max-height: 82vh; display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .modal-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .modal-head .grow { flex: 1; }
+  .modal-body { padding: 14px 18px; overflow: auto; }
+  .lesson {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel-2); margin-bottom: 8px;
+  }
+  .lesson .weight {
+    font-family: var(--mono); color: var(--accent-2); font-size: 12px;
+    background: #1a2a22; padding: 2px 8px; border-radius: 999px; flex-shrink: 0;
+  }
+  .lesson .text { flex: 1; line-height: 1.5; font-size: 13.5px; }
+  .lesson .id { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+  .lesson button { padding: 4px 10px; font-size: 12px; }
+
+  .issue {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 8px; background: var(--panel-2);
+  }
+  .issue .meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; font-family: var(--mono); }
+  .issue .sev-high { color: var(--danger); font-weight: 600; }
+  .issue .sev-medium { color: var(--warning); font-weight: 600; }
+  .issue .sev-low { color: var(--accent); }
+  .issue .problem { color: var(--fg); margin-bottom: 4px; }
+  .issue .fix { color: var(--accent-2); font-size: 13px; }
+  .scores { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+  .scores .s { background: var(--panel-2); padding: 6px 12px; border-radius: 6px;
+               border: 1px solid var(--border); }
+  .scores .s b { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 Russell</h1>
+  <span class="tag" id="modelTag">model: …</span>
+  <span class="tag" id="urlTag">ollama: …</span>
+  <div class="grow"></div>
+  <button id="lessonsBtn">📖 经验</button>
+  <button id="downloadBtn" disabled>下载 .md</button>
+  <button id="cancelBtn" class="warn" disabled>取消任务</button>
+  <button id="shutdownBtn" class="danger">退出服务</button>
+</header>
+
+<main>
+  <aside id="side">
+    <div class="section">
+      <label for="topic">写作专题</label>
+      <textarea id="topic" placeholder="例如：2026 年本地 LLM 推理栈选型，面向独立开发者，约 3000 字"></textarea>
+    </div>
+    <div class="section">
+      <div class="row">
+        <div>
+          <label for="model">模型 <span id="modelHint" style="color:#5fd6a4"></span></label>
+          <select id="model"></select>
+        </div>
+        <div>
+          <label for="temperature">温度</label>
+          <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.3" />
+        </div>
+      </div>
+      <div style="margin-top:8px;font-size:11px;color:var(--muted)" id="modelReason"></div>
+    </div>
+    <div class="section">
+      <div class="row">
+        <div>
+          <label for="maxSteps">最大步数</label>
+          <input id="maxSteps" type="number" min="4" max="80" value="24" />
+        </div>
+        <div>
+          <label for="outputDir">输出目录</label>
+          <input id="outputDir" value="./output" />
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <label>📚 论文阅读（可选）</label>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;gap:6px;">
+          <input id="paperPath" placeholder="论文文件或文献目录的路径" style="flex:1;min-width:0;" />
+          <button type="button" id="browseFileBtn" title="选择 PDF/Markdown 文件" style="padding:6px 10px;">📄</button>
+          <button type="button" id="browseDirBtn" title="选择文献目录" style="padding:6px 10px;">📂</button>
+        </div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.5;">
+          填文件 → Russell 先 <code>read_pdf</code> 读该论文；填目录 → 启用 <code>local_kb_query</code> 检索整个库。
+          需先装：<code>pip install -e '.[papers]'</code>
+        </div>
+      </div>
+    </div>
+    <div class="section">
+      <label>自我演化（每勾选一项都会增加额外的 LLM 调用）</label>
+      <div class="toggles">
+        <label class="toggle evolve">
+          <input type="checkbox" id="evolve" />
+          <span>⚡ 启用全部演化（一键开三项）</span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="criticRevise" />
+          <span>Critic-Revise<span class="desc">：成稿后再做一轮编辑批评 + 改稿</span></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="distillLessons" />
+          <span>Distill lessons<span class="desc">：把批评提炼为通用写作规则存入记忆</span></span>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="autoOverlay" />
+          <span>Auto-compile overlay<span class="desc">：每轮重写 prompt.overlay.md</span></span>
+        </label>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="runBtn" class="primary" style="flex:1">▶ 开始写作</button>
+    </div>
+    <div id="status"><span class="dot"></span><span id="statusText">空闲</span></div>
+  </aside>
+
+  <section id="right">
+    <div class="pane">
+      <div class="pane-head">
+        <span>🔬 思考 / 工具调用</span>
+        <div class="grow"></div>
+        <span id="stepCount">0 步</span>
+        <button id="clearLogBtn" style="padding:3px 10px; font-size:12px;">清空</button>
+      </div>
+      <div class="pane-body" id="log">
+        <div class="hint">输入专题并点击「开始写作」，过程会在这里实时滚动。</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="pane-head">
+        <span>📝 成稿</span>
+        <div class="grow"></div>
+        <span id="articleMeta"></span>
+      </div>
+      <div class="pane-body" id="article">
+        <div class="hint">完成后，Russell 的成稿会渲染在这里。</div>
+      </div>
+      <div id="ratingBar" style="display:none; padding:10px 14px; border-top:1px solid var(--border); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span style="font-size:13px; color:var(--muted);">为本次成稿评分，Russell 会在未来相似选题中召回：</span>
+        <span id="stars" style="display:flex; gap:4px;"></span>
+        <input id="ratingNotes" placeholder="可选：评论与改进建议" style="flex:1; min-width:200px;" />
+        <button id="viewCritiqueBtn" style="display:none">查看批评</button>
+        <span id="ratingMsg" style="font-size:12px; color:var(--muted);"></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Lessons modal -->
+<div class="modal-back" id="lessonsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>📖 已学到的写作经验</h2>
+      <span id="lessonsCount" style="color:var(--muted);font-size:12px"></span>
+      <div class="grow"></div>
+      <button id="recompileBtn" title="按权重重新生成 prompt.overlay.md">♻ 重编 overlay</button>
+      <button id="closeLessonsBtn">关闭</button>
+    </div>
+    <div class="modal-body" id="lessonsBody">
+      <div class="hint">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Critique modal -->
+<div class="modal-back" id="critiqueModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>🔍 编辑批评</h2>
+      <span id="critiqueRunId" style="color:var(--muted);font-size:12px"></span>
+      <div class="grow"></div>
+      <button id="closeCritiqueBtn">关闭</button>
+    </div>
+    <div class="modal-body" id="critiqueBody">
+      <div class="hint">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const logEl = $("log"), articleEl = $("article"), statusEl = $("status");
+let evtSource = null;
+let currentJobId = null;
+let currentArticle = null;
+let stepCount = 0;
+let cfg = {};
+
+function setStatus(state, text) {
+  statusEl.className = state;
+  $("statusText").textContent = text;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+// Tiny markdown renderer — covers headings, bold, italic, code, lists, blockquote, links.
+function renderMarkdown(md) {
+  if (!md) return "";
+  // code blocks first
+  const blocks = [];
+  md = md.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    blocks.push(`<pre><code class="lang-${escapeHtml(lang)}">${escapeHtml(code)}</code></pre>`);
+    return `\u0000BLOCK${blocks.length - 1}\u0000`;
+  });
+  let out = escapeHtml(md);
+  out = out.replace(/^###### (.*)$/gm, "<h6>$1</h6>")
+           .replace(/^##### (.*)$/gm, "<h5>$1</h5>")
+           .replace(/^#### (.*)$/gm, "<h4>$1</h4>")
+           .replace(/^### (.*)$/gm, "<h3>$1</h3>")
+           .replace(/^## (.*)$/gm, "<h2>$1</h2>")
+           .replace(/^# (.*)$/gm, "<h1>$1</h1>");
+  out = out.replace(/^&gt; (.*)$/gm, "<blockquote>$1</blockquote>");
+  out = out.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>");
+  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // unordered lists
+  out = out.replace(/(?:^|\n)((?:- .*(?:\n|$))+)/g, (_, block) => {
+    const items = block.trim().split(/\n/).map(l => `<li>${l.replace(/^- /, "")}</li>`).join("");
+    return `\n<ul>${items}</ul>`;
+  });
+  // paragraphs
+  out = out.split(/\n{2,}/).map(p => {
+    if (/^\s*<(h\d|ul|ol|pre|blockquote|table)/.test(p)) return p;
+    if (!p.trim()) return "";
+    return `<p>${p.replace(/\n/g, "<br/>")}</p>`;
+  }).join("\n");
+  out = out.replace(/\u0000BLOCK(\d+)\u0000/g, (_, i) => blocks[+i]);
+  return out;
+}
+
+async function loadConfig() {
+  const r = await fetch("/api/config");
+  cfg = await r.json();
+  $("temperature").value = cfg.temperature;
+  $("maxSteps").value = cfg.max_steps;
+  $("outputDir").value = cfg.output_dir || "";
+  $("urlTag").textContent = `ollama: ${cfg.ollama_url}`;
+
+  // Populate model dropdown from /api/models, fall back to a single option.
+  const sel = $("model");
+  sel.innerHTML = "";
+  let models = [];
+  try {
+    const mr = await fetch("/api/models");
+    const md = await mr.json();
+    models = md.models || [];
+  } catch (_) { /* offline */ }
+
+  if (models.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = cfg.resolved_model || cfg.model;
+    opt.textContent = opt.value + "  (Ollama 未连接)";
+    sel.appendChild(opt);
+  } else {
+    // sort by parameter size desc as a rough proxy for capability
+    const parseB = (s) => {
+      const m = /([\d.]+)\s*([BMK])/i.exec(s || "");
+      if (!m) return 0;
+      const n = parseFloat(m[1]);
+      return m[2].toUpperCase() === "B" ? n : n / 1000;
+    };
+    models.sort((a, b) => parseB(b.parameter_size) - parseB(a.parameter_size));
+    for (const m of models) {
+      const opt = document.createElement("option");
+      opt.value = m.name;
+      opt.textContent = `${m.name}   · ${m.family || "?"} · ${m.parameter_size || "?"}`;
+      sel.appendChild(opt);
+    }
+  }
+  // pre-select the auto-resolved model
+  const target = cfg.resolved_model || cfg.model;
+  if ([...sel.options].some(o => o.value === target)) sel.value = target;
+
+  $("modelTag").textContent = `model: ${sel.value}`;
+  $("modelHint").textContent = (sel.value === cfg.model) ? "" : "(自动选择)";
+  $("modelReason").textContent = cfg.resolution_reason || "";
+  sel.addEventListener("change", () => {
+    $("modelTag").textContent = `model: ${sel.value}`;
+    $("modelHint").textContent = (sel.value === cfg.model) ? "" : "(已切换)";
+  });
+}
+
+function appendStep(evt) {
+  if (logEl.querySelector(".hint")) logEl.innerHTML = "";
+  stepCount = evt.step;
+  $("stepCount").textContent = `${stepCount} 步`;
+  const div = document.createElement("div");
+  div.className = "step";
+  div.innerHTML = `
+    <div class="head">
+      <span class="step-no">step ${String(evt.step).padStart(2, "0")}</span>
+      <span class="action">${escapeHtml(evt.action)}</span>
+    </div>
+    <div class="thought">${escapeHtml(evt.thought || "")}</div>
+    <div class="args">args: ${escapeHtml(JSON.stringify(evt.args))}</div>
+    <div class="obs">obs : ${escapeHtml(typeof evt.observation === "string"
+      ? evt.observation : JSON.stringify(evt.observation))}</div>
+  `;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function appendLog(text, kind = "") {
+  if (logEl.querySelector(".hint")) logEl.innerHTML = "";
+  const d = document.createElement("div");
+  d.className = `log-line ${kind}`;
+  d.textContent = text;
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function showFinal(content) {
+  currentArticle = content;
+  articleEl.innerHTML = renderMarkdown(content);
+  $("downloadBtn").disabled = !content;
+  $("articleMeta").textContent = `${content.length} 字`;
+}
+
+function showRatingBar(runId) {
+  const bar = $("ratingBar");
+  bar.style.display = "flex";
+  $("ratingMsg").textContent = `评分将计入运行 #${runId}`;
+  const stars = $("stars");
+  stars.innerHTML = "";
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement("button");
+    b.textContent = "★";
+    b.title = `${i} 分`;
+    b.style.cssText = "padding:3px 8px; font-size:14px;";
+    b.onclick = () => submitRating(runId, i);
+    stars.appendChild(b);
+  }
+  // The critique button is wired only if the run actually has one stored.
+  const critBtn = $("viewCritiqueBtn");
+  critBtn.style.display = "none";
+  fetch(`/api/critique/${runId}`).then(r => {
+    if (!r.ok) return;
+    critBtn.style.display = "inline-block";
+    critBtn.onclick = () => openCritiqueModal(runId);
+  }).catch(() => {});
+}
+
+async function submitRating(runId, score) {
+  const notes = $("ratingNotes").value.trim() || null;
+  try {
+    const r = await fetch("/api/rate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: runId, rating: score, notes }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    $("ratingMsg").textContent = `✓ 已记录 ${score} 星（运行 #${runId}）`;
+  } catch (e) {
+    $("ratingMsg").textContent = `评分失败: ${e.message}`;
+  }
+}
+
+function setRunning(running) {
+  $("runBtn").disabled = running;
+  $("cancelBtn").disabled = !running;
+}
+
+async function runJob() {
+  const topic = $("topic").value.trim();
+  if (!topic) { alert("请先输入写作专题"); return; }
+
+  logEl.innerHTML = "";
+  articleEl.innerHTML = '<div class="hint">写作中…完成后将显示在此。</div>';
+  $("ratingBar").style.display = "none";
+  stepCount = 0;
+  $("stepCount").textContent = "0 步";
+  $("downloadBtn").disabled = true;
+  setStatus("running", "运行中…");
+  setRunning(true);
+
+  let body;
+  try {
+    const r = await fetch("/api/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        topic,
+        model: $("model").value || undefined,
+        temperature: parseFloat($("temperature").value),
+        max_steps: parseInt($("maxSteps").value, 10),
+        output_dir: $("outputDir").value || null,
+        paper_path: $("paperPath").value.trim() || null,
+        critic_revise: $("criticRevise").checked || $("evolve").checked,
+        distill_lessons: $("distillLessons").checked || $("evolve").checked,
+        auto_overlay: $("autoOverlay").checked || $("evolve").checked,
+      }),
+    });
+    body = await r.json();
+    if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+  } catch (e) {
+    appendLog(`无法启动任务: ${e.message}`, "error");
+    setStatus("error", "启动失败");
+    setRunning(false);
+    return;
+  }
+  currentJobId = body.job_id;
+  appendLog(`job ${currentJobId} 已启动`);
+  openStream(currentJobId);
+}
+
+function openStream(jobId) {
+  if (evtSource) { evtSource.close(); evtSource = null; }
+  evtSource = new EventSource(`/api/stream/${jobId}`);
+
+  evtSource.addEventListener("status", (e) => {
+    const d = JSON.parse(e.data); appendLog(`status → ${d.status}`);
+  });
+  evtSource.addEventListener("step", (e) => appendStep(JSON.parse(e.data)));
+  evtSource.addEventListener("log",  (e) => appendLog(JSON.parse(e.data).message));
+  evtSource.addEventListener("error_evt", (e) => {
+    const d = JSON.parse(e.data); appendLog(d.message, "error");
+  });
+  evtSource.addEventListener("final", (e) => {
+    const d = JSON.parse(e.data);
+    showFinal(d.content);
+    setStatus(d.status === "done" ? "done" : d.status, d.status);
+    if (d.status === "done" && d.memory_run_id != null) {
+      showRatingBar(d.memory_run_id);
+    }
+  });
+  evtSource.addEventListener("end", () => {
+    evtSource.close(); evtSource = null;
+    setRunning(false);
+  });
+  // EventSource native error (network / server closed)
+  evtSource.onerror = () => {
+    if (!evtSource) return;
+    appendLog("事件流已断开", "error");
+  };
+}
+
+async function cancelJob() {
+  const r = await fetch("/api/cancel", { method: "POST" });
+  const d = await r.json();
+  appendLog(d.cancelled ? "已请求取消，等待当前步骤结束…" : "没有正在运行的任务");
+}
+
+async function shutdownServer() {
+  if (!confirm("确认关闭 Russell 服务？此操作会立即终止后端进程。")) return;
+  try {
+    await fetch("/api/shutdown", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Russell-Token": cfg.shutdown_token,
+      },
+      body: JSON.stringify({ token: cfg.shutdown_token }),
+    });
+  } catch (_) { /* expected — server is dying */ }
+  document.body.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:center;height:100vh;
+                font-family:sans-serif;color:#9aa3b2;background:#0f1115;flex-direction:column;gap:12px;">
+      <div style="font-size:42px">👋</div>
+      <div>Russell 已关闭。可以安全关闭此页面。</div>
+    </div>`;
+}
+
+function downloadArticle() {
+  if (!currentArticle) return;
+  const blob = new Blob([currentArticle], { type: "text/markdown;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `russell-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("runBtn").addEventListener("click", runJob);
+
+// Native file/folder picker (server-side, macOS osascript).
+async function pickPath(kind) {
+  try {
+    const r = await fetch(`/api/browse?kind=${kind}`);
+    const d = await r.json();
+    if (d.cancelled) return;
+    if (d.error) { alert(d.error); return; }
+    if (d.path) $("paperPath").value = d.path;
+  } catch (e) {
+    alert("无法打开选择器: " + e.message);
+  }
+}
+$("browseFileBtn").addEventListener("click", () => pickPath("file"));
+$("browseDirBtn").addEventListener("click", () => pickPath("dir"));
+$("cancelBtn").addEventListener("click", cancelJob);
+$("shutdownBtn").addEventListener("click", shutdownServer);
+$("downloadBtn").addEventListener("click", downloadArticle);
+$("clearLogBtn").addEventListener("click", () => {
+  logEl.innerHTML = '<div class="hint">日志已清空。</div>';
+  stepCount = 0; $("stepCount").textContent = "0 步";
+});
+$("topic").addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runJob();
+});
+
+// Make the master "evolve" toggle visually flip the three sub-toggles.
+$("evolve").addEventListener("change", (e) => {
+  const on = e.target.checked;
+  for (const id of ["criticRevise", "distillLessons", "autoOverlay"]) {
+    $(id).checked = on;
+    $(id).disabled = on;
+  }
+});
+
+// ---- Lessons modal ----
+function openModal(id) { $(id).classList.add("open"); }
+function closeModal(id) { $(id).classList.remove("open"); }
+
+async function loadLessons() {
+  const body = $("lessonsBody");
+  body.innerHTML = '<div class="hint">加载中…</div>';
+  try {
+    const r = await fetch("/api/lessons?limit=200");
+    const d = await r.json();
+    if (!d.memory) {
+      body.innerHTML = '<div class="hint">本服务未启用记忆存储。</div>';
+      $("lessonsCount").textContent = "";
+      return;
+    }
+    const lessons = d.lessons || [];
+    $("lessonsCount").textContent = `${lessons.length} 条`;
+    if (lessons.length === 0) {
+      body.innerHTML = '<div class="hint">还没有提炼出任何经验。在运行时勾选 “distill lessons” 即可开始积累。</div>';
+      return;
+    }
+    body.innerHTML = "";
+    for (const l of lessons) {
+      const row = document.createElement("div");
+      row.className = "lesson";
+      row.innerHTML = `
+        <span class="weight">×${Math.round(l.weight)}</span>
+        <div class="text">
+          ${escapeHtml(l.text)}
+          <div class="id">#${l.id} · last seen ${escapeHtml(l.last_seen || "")}</div>
+        </div>
+        <button class="danger" data-id="${l.id}">删除</button>
+      `;
+      row.querySelector("button").onclick = () => forgetLesson(l.id);
+      body.appendChild(row);
+    }
+  } catch (e) {
+    body.innerHTML = `<div class="hint" style="color:var(--danger)">加载失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function forgetLesson(id) {
+  if (!confirm(`确认删除经验 #${id}？下次重编 overlay 后生效。`)) return;
+  const r = await fetch(`/api/lessons/${id}`, { method: "DELETE" });
+  if (r.ok) loadLessons();
+  else alert("删除失败");
+}
+
+async function recompileOverlay() {
+  const btn = $("recompileBtn");
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/overlay/compile", { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    alert(`✓ 已写入 ${d.lessons} 条经验 → ${d.path}`);
+  } catch (e) {
+    alert(`重编失败：${e.message}`);
+  } finally { btn.disabled = false; }
+}
+
+$("lessonsBtn").addEventListener("click", () => { openModal("lessonsModal"); loadLessons(); });
+$("closeLessonsBtn").addEventListener("click", () => closeModal("lessonsModal"));
+$("recompileBtn").addEventListener("click", recompileOverlay);
+
+// ---- Critique modal ----
+async function openCritiqueModal(runId) {
+  $("critiqueRunId").textContent = `运行 #${runId}`;
+  const body = $("critiqueBody");
+  body.innerHTML = '<div class="hint">加载中…</div>';
+  openModal("critiqueModal");
+  try {
+    const r = await fetch(`/api/critique/${runId}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    let html = "";
+    if (d.overall_score != null) {
+      html += `<div style="font-size:14px;margin-bottom:10px;">总评：<b style="color:var(--accent);font-size:18px">${d.overall_score}</b> / 10</div>`;
+    }
+    const scores = d.raw && d.raw.scores;
+    if (scores) {
+      html += '<div class="scores">' + Object.entries(scores).map(
+        ([k, v]) => `<span class="s">${escapeHtml(k)}: <b>${v}</b></span>`
+      ).join("") + "</div>";
+    }
+    if (d.raw && d.raw.summary) {
+      html += `<blockquote style="border-left:3px solid var(--accent);margin:0 0 14px;padding:6px 12px;color:#cfd5e3;background:#131826;">${escapeHtml(d.raw.summary)}</blockquote>`;
+    }
+    const issues = d.issues || [];
+    if (issues.length === 0) {
+      html += '<div class="hint">未记录具体问题。</div>';
+    } else {
+      html += `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${issues.length} 条问题</div>`;
+      for (const i of issues) {
+        html += `
+          <div class="issue">
+            <div class="meta">
+              <span class="sev-${escapeHtml(i.severity || "low")}">${escapeHtml((i.severity || "?").toUpperCase())}</span>
+              · ${escapeHtml(i.category || "?")}
+              · @ ${escapeHtml(i.where || "?")}
+            </div>
+            <div class="problem">${escapeHtml(i.problem || "")}</div>
+            <div class="fix">→ ${escapeHtml(i.fix || "")}</div>
+          </div>`;
+      }
+    }
+    body.innerHTML = html;
+  } catch (e) {
+    body.innerHTML = `<div class="hint" style="color:var(--danger)">加载失败：${escapeHtml(e.message)}</div>`;
+  }
+}
+$("closeCritiqueBtn").addEventListener("click", () => closeModal("critiqueModal"));
+
+// Click backdrop to close any modal.
+for (const m of document.querySelectorAll(".modal-back")) {
+  m.addEventListener("click", (e) => { if (e.target === m) m.classList.remove("open"); });
+}
+
+loadConfig();
+</script>
+</body>
+</html>

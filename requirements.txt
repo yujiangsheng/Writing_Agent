@@ -1,0 +1,6 @@
+requests>=2.31
+duckduckgo-search>=6.1
+trafilatura>=1.9
+arxiv>=2.1
+rich>=13.7
+flask>=3.0
